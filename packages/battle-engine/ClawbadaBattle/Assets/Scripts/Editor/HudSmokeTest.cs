@@ -111,11 +111,17 @@ public static class HudSmokeTest
             Check(hud.Teams.PanelFor("B1").ActiveBadges.Count == 0, $"the dead B1 shows no badges (got {Badges("B1")})");
             Check(skinS.StatusBadge("fortify") == skinS.StatusBadge("reflect") && skinS.StatusBadge("stun") == skinS.statusBlockedTurn && skinS.StatusBadge("slow") == skinS.statusDebuff, "status → badge mapping");
 
-            int nullSprites = 0, nullFonts = 0, images = 0, texts = 0;
+            // An Image without a sprite draws a flat rectangle in its colour: the white box of a skin sprite that never
+            // arrived. Two kinds are meant to have none: the banner's Dim (a flat tint), and an invisible click area —
+            // alpha 0, takes the pointer, carries its Button / Toggle (the three action buttons' hit areas from
+            // ActionBar.Wire, the three toggles in Nzib's options panel). Those draw nothing, so they are not counted.
+            int nullFonts = 0, images = 0, texts = 0;
+            var unfed = new List<string>();
             foreach (var img in hud.Canvas.GetComponentsInChildren<Image>(true))
             {
                 images++;
-                if (img.enabled && img.sprite == null && img.name != "Dim") nullSprites++;
+                bool clickArea = img.color.a <= 0f && img.raycastTarget && img.GetComponent<Selectable>() != null;
+                if (img.enabled && img.sprite == null && img.name != "Dim" && !clickArea) unfed.Add(PathIn(hud.Canvas.transform, img.transform));
             }
             foreach (var t in hud.Canvas.GetComponentsInChildren<Text>(true))
             {
@@ -123,7 +129,7 @@ public static class HudSmokeTest
                 if (t.font == null) nullFonts++;
             }
             Check(nullFonts == 0, $"no Text without a font ({nullFonts})");
-            Check(nullSprites == 0, $"no enabled Image without a sprite ({nullSprites})");
+            Check(unfed.Count == 0, $"no enabled Image without a sprite, invisible click areas aside ({unfed.Count}{(unfed.Count > 0 ? ": " + string.Join(", ", unfed) : "")})");
             Check(Object.FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() != null, "EventSystem present");
             Check(hud.Marker != null && hud.Marker.gameObject.activeSelf, "marker follows the active lobster");
             Check(hud.Options != null && !hud.Options.gameObject.activeSelf, "options gear hidden once the battle has ended");
@@ -159,6 +165,14 @@ public static class HudSmokeTest
     {
         if (!ok) throw new System.Exception("[HudSmokeTest] FAILED: " + what);
         Debug.Log("[HudSmokeTest] ok: " + what);
+    }
+
+    /// <summary>"ActionBar/ActionButtonUI/AttackHit": where an element sits under the canvas, for a failure message.</summary>
+    private static string PathIn(Transform root, Transform t)
+    {
+        string path = t.name;
+        for (var p = t.parent; p != null && p != root; p = p.parent) path = p.name + "/" + path;
+        return path;
     }
 
     private static BarEntryData E(string id) => new BarEntryData { lobsterId = id, tick = "0" };

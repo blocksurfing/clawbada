@@ -37,23 +37,24 @@ public static class LoadingScreenSmokeTest
             Check(cams.Length == 1, $"one camera (got {cams.Length})");
             var canvas = Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None).FirstOrDefault(c => c.gameObject.name == "LoadingUI");
             Check(canvas != null && canvas.renderMode == RenderMode.ScreenSpaceCamera && canvas.worldCamera == cams[0], "LoadingUI canvas renders through the scene camera");
-            // The Dojo backdrop's two front props were pinned back to Default in this scene (PR #220) so they keep
-            // drawing under the frame and the tip; the six back layers sit on Background.
+            // The Dojo backdrop's front prop was pinned back to Default in this scene (PR #220) so it keeps drawing
+            // under the frame and the tip; the back layers sit on Background. Nzib's art refresh (2d0470d1, 2026-10-29)
+            // took the second front prop, FG_WoodenDummy, out of the backdrop and added the Clouds and the flyer; the
+            // dummy the Mantis trains on is its own rig (WoodenDummy_Mantis), not a backdrop layer.
             var renderers = Object.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var name in new[] { "Pole_Front", "FG_WoodenDummy" })
-            {
-                var r = renderers.FirstOrDefault(x => x.gameObject.name == name && x.transform.parent != null && x.transform.parent.name == "ArenaArt_Dojo");
-                Check(r != null && r.sortingLayerName == "Default", $"{name} on Default in the training scene");
-            }
-            foreach (var name in new[] { "BG_Sky", "BG_Ground", "BG_Dojo", "Plants", "Spears", "Pole_Back" })
+            var front = renderers.FirstOrDefault(x => x.gameObject.name == "Pole_Front" && x.transform.parent != null && x.transform.parent.name == "ArenaArt_Dojo");
+            Check(front != null && front.sortingLayerName == "Default", "Pole_Front on Default in the training scene");
+            foreach (var name in new[] { "BG_Sky", "BG_Ground", "BG_Dojo", "Plants", "Spears", "Pole_Back", "Clouds", "flyer" })
             {
                 var r = renderers.FirstOrDefault(x => x.gameObject.name == name && x.transform.parent != null && x.transform.parent.name == "ArenaArt_Dojo");
                 Check(r != null && r.sortingLayerName == "Background", $"{name} on Background");
             }
-            // The rigs' parts carry the battle's Foreground layer (DepthSort); only the backdrop's own layers are the
-            // concern here — none of them may sit on Foreground, or they would draw over the trio in the battle.
-            var backdrop = renderers.Where(x => x.transform.parent != null && x.transform.parent.name == "ArenaArt_Dojo").ToArray();
-            Check(backdrop.Length == 8 && !backdrop.Any(r => r.sortingLayerName == "Foreground"), $"the Dojo backdrop's {backdrop.Length} layers: none on Foreground in the training scene");
+            // The rigs' parts carry the battle's Foreground layer (DepthSort); only the backdrop's own renderers are the
+            // concern here — none of them may sit on Foreground, or they would draw over the trio in the battle. That
+            // goes for the nested ones too (the animated plants, the squirrel and its leaves), and for whatever the
+            // next art drop adds: no fixed count, so a new layer on a correct sorting layer does not fail the check.
+            var backdrop = renderers.Where(x => IsUnder(x.transform, "ArenaArt_Dojo")).ToArray();
+            Check(backdrop.Length > 0 && !backdrop.Any(r => r.sortingLayerName == "Foreground"), $"the Dojo backdrop's {backdrop.Length} renderers: none on Foreground in the training scene");
         }
         finally
         {
@@ -90,6 +91,13 @@ public static class LoadingScreenSmokeTest
             EditorSceneManager.OpenScene(BattleScenePath, OpenSceneMode.Single);
         }
         Log("[LoadingScreenSmokeTest] OK");
+    }
+
+    /// <summary>True when one of t's parents, at any depth, carries that name.</summary>
+    private static bool IsUnder(Transform t, string ancestor)
+    {
+        for (var p = t.parent; p != null; p = p.parent) if (p.name == ancestor) return true;
+        return false;
     }
 
     private static void Check(bool ok, string what)
